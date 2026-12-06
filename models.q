@@ -80,4 +80,62 @@ if[not `mc in key `; system"l mcmc.q"];                                      / m
 .venue.ab:{m:1%1+exp neg x 0; k:exp x 1; (m*k;k-m*k)}
 / posterior mean fill rate per venue: E[(a+y)/(a+b+n)] over the draws — no Beta sampler needed
 .venue.shrink:{[v;draws] AB:.venue.ab each draws;
-  update raw:y%n, post:avg {[y;n;ab] (ab[0]+y)%(sum ab)+n}[y;n] each AB from v}
+  th:{[y;n;ab] m:(ab[0]+y)%k:(sum ab)+n; 0f|1f&m+(sqrt m*(1-m)%k+1)*.mc.nrm count y}[v`y;v`n] each AB;  / Beta(a+y, b+n-y), normal approx
+  update raw:y%n, post:avg {[y;n;ab] (ab[0]+y)%(sum ab)+n}[y;n] each AB, lo:.mc.qt[.05] each flip th, hi:.mc.qt[.95] each flip th from v}
+
+/ ======================= D · TCA: intervals on Anatomy of a Fill's measures =======================
+/ Inputs have the shape of Anatomy of a Fill's outputs: arrival[] (slipBps per parent, + = favourable),
+/ .b.markout (bps per fill and horizon, + = our way), and .b.pretrade's impact term σ·√(Q/ADV).
+.sim.tn:{[N;v] z:.mc.nrm N; g:(N;v)#.mc.nrm N*v; z%sqrt (sum each g*g)%v}   / Student-t, v df
+
+/ ── D1 · arrival slippage by algo: Student-t fills, algos pooled ─────────────
+/ θ = (μ0; log τ; log σ; log(ν-2); μ_1 … μ_K). y_i ~ t_ν(μ_algo(i), σ); μ_k ~ N(μ0, τ²); τ ~ half-normal(0, 10 bps).
+.sim.slip:{[]
+  a:`VWAP`TWAP`POV`IS; n:400 200 60 10; mu:-3 -4 -6 -1f;
+  g:raze n#'til count a;
+  ([] parentOrderID:til count g; algo:a g; slipBps:mu[g]+15*.sim.tn[count g;3])}
+.post.slipH:{[g;y;K;th]
+  mu0:th 0; tau:exp th 1; s:exp th 2; v:2+exp th 3; m:K#4_th;
+  z:(y-m g)%s;
+  ll:((count y)*(.mc.lgam[.5*v+1]-.mc.lgam .5*v)-(.5*log v*.mc.pi)+log s)-(.5*v+1)*sum log 1+(z*z)%v;
+  e:(m-mu0)%tau;
+  lpm:(neg K*th 1)-.5*e wsum e;                                     / the algos around the pool
+  lpt:(th 1)-(tau*tau)%200;                                         / half-normal(0,10) on τ, with its Jacobian
+  lpv:(th 3)-.1*v-2;                                                / ν-2 ~ Exponential(0.1), with its Jacobian
+  ll+lpm+lpt+lpv}
+/ per algo: orders, raw mean, posterior mean and 90% band of μ_k, and P(this algo is the best)
+.slip.byAlgo:{[t;a;D] K:count a; M:D[;4+til K];
+  raw:exec avg slipBps by algo from t;
+  ([] algo:a; n:(count each group t`algo) a; raw:raw a; post:avg M;
+      q05:.mc.qt[.05] each flip M; q95:.mc.qt[.95] each flip M; pBest:avg each flip M=max each M)}
+
+/ ── D2 · markouts by symbol and horizon, shrunk ─────────────────────────────
+/ Per symbol and horizon, ȳ_s ~ N(θ_s, se_s²) and θ_s ~ N(μ, τ²). θ integrated out: ȳ_s ~ N(μ, se_s² + τ²).
+/ θ = (μ; log τ), uniform prior on τ (so + log τ, the Jacobian).
+.sim.marks:{[]
+  S:`AAPL`MSFT`AMZN`NVDA`META`GOOG`JPM`XOM`KO`F`SIRI`GME; n:3000 2500 1500 1200 800 600 300 150 60 25 10 4;
+  g:raze n#'til count S; u:.mc.nrm count S;
+  H:0D00:00:01 0D00:00:10 0D00:01:00; b:-0.8 -2 -3.5; t:0.6 1.2 2.5; e:4 9 18f;
+  raze {[S;g;u;h;b;t;e] ([] sym:S g; horizon:(count g)#h; bps:b+(t*u g)+e*.mc.nrm count g)}[S;g;u]'[H;b;t;e]}
+.mark.agg:{[m] 0!select n:count i, ybar:avg bps, se:(dev bps)%sqrt count i by horizon, sym from m}
+.post.nn:{[y;se;th] mu:th 0; tau:exp th 1; v:(se*se)+tau*tau;
+  (th 1)+(neg .5*sum log v)-.5*sum ((y-mu)*(y-mu))%v}
+/ each symbol's θ_s: one draw from its normal conditional per (μ, τ) draw — mean, 90% band
+.mark.shrink:{[a;D]
+  th:{[y;se;d] tau:exp d 1; p:(1%se*se)+1%tau*tau; ((((y%se*se)+d[0]%tau*tau))%p)+(sqrt 1%p)*.mc.nrm count y}[a`ybar;a`se] each D;
+  update post:avg th, lo:.mc.qt[.05] each flip th, hi:.mc.qt[.95] each flip th from a}
+
+/ ── D3 · pre-trade cost with outliers ─────────────────────────────────────────
+/ cost_i = a + C·x_i + e_i,  x_i = 1e4·σ_i·√(Q_i/ADV_i) (Anatomy's .b.pretrade with C = 1),  e ~ t_ν(0, s).
+/ θ = (a; log C; log s; log(ν-2)); flat on a and C (so + log C), ν-2 ~ Exponential(0.1).
+.ptc.x:{[sigma;Q;ADV] 1e4*sigma*sqrt Q%ADV}
+.sim.pretrade:{[N]
+  sig:0.01+0.02*N?1f; adv:1e6*exp 1.5*.mc.nrm N; q:adv*exp -4.5+.mc.nrm N;   / participation near 1%
+  x:.ptc.x[sig;q;adv]; cost:2+(0.8*x)+8*.sim.tn[N;3];
+  big:where x>.mc.qt[.8] x; bad:neg[floor 0.02*N]?big; cost[bad]+:300f;   / 2% busted prints, all on the biggest orders
+  ([] parentOrderID:til N; sigma:sig; Q:q; ADV:adv; x:x; costBps:cost)}
+.post.ptc:{[x;y;th] a:th 0; C:exp th 1; s:exp th 2; v:2+exp th 3; z:(y-a+C*x)%s;
+  ll:((count y)*(.mc.lgam[.5*v+1]-.mc.lgam .5*v)-(.5*log v*.mc.pi)+log s)-(.5*v+1)*sum log 1+(z*z)%v;
+  ll+(th 1)+(th 3)-.1*v-2}
+.ptc.ols:{[x;y] X:flip ((count x)#1f;x); inv[flip[X] mmu X] mmu flip[X] mmu y}    / (a; C) by least squares
+.ptc.winsor:{[y;lo;hi] q:.mc.qt[lo,hi] y; q[0]|q[1]&y}                            / as Anatomy's .b.winsor, at quantiles

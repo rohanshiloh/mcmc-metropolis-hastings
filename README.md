@@ -3,7 +3,7 @@
 Markov chain Monte Carlo in q, written to be read line by line beside its pseudo-code.
 Chapter One builds component-wise Metropolis–Hastings in log space, the weighted
 (waste-recycling) estimator, independence proposals and adaptive Metropolis, then
-applies them to equity returns, trade prices and venue fills.
+applies them to equity returns, trade prices, venue fills, and the TCA measures of Anatomy of a Fill: shortfall by algo, markouts by symbol, pre-trade cost.
 
 **Read it:** <https://rohanshiloh.github.io/mcmc-metropolis-hastings/>
 
@@ -47,8 +47,11 @@ python3 charts.py     / optional: redraw the charts into measured/
 | B5 | Learning the GARCH ridge | adaptive Metropolis, frozen |
 | C1 | The spread from the tape (Roll, 1984) | Gibbs |
 | C2 | Venue fill rates, shrunk | component-wise MH, hierarchical |
+| D1 | Which algo is cheaper? Arrival slippage by algo | component-wise MH, hierarchical Student-t |
+| D2 | Markouts by symbol and horizon, shrunk | MH on (μ, τ), normal–normal |
+| D3 | Pre-trade cost with outliers: the square-root law fitted | adaptive Metropolis, Student-t |
 
 ## Companions
 
 - [The Order & Trade Lifecycle](https://rohanshiloh.github.io/order-trade-lifecycle/)
-- [Anatomy of a Fill](https://rohanshiloh.github.io/exec-tca-stack/): the TCA measures whose uncertainty Labs C1 and C2 put an interval around
+- [Anatomy of a Fill](https://rohanshiloh.github.io/exec-tca-stack/): the TCA measures whose uncertainty Labs C1–C2 and D1–D3 put an interval around

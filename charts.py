@@ -132,7 +132,7 @@ def a2():
 def a3():
     e = rd("a3_estimates.csv")[["plain", "weighted"]] * 1e2
     lo, hi = e.values.min(), e.values.max(); pad = (hi - lo) * .08
-    p = Panel(130, 40, 680, 110, (lo - pad, hi + pad), (0, 2), "40 independent runs: estimate of E[σ] (% per day)", xlab="estimate", xfmt=lambda v: f"{v:.4f}")
+    p = Panel(130, 40, 680, 110, (lo - pad, hi + pad), (0, 2), "40 independent runs: estimate of E[σ] (% per day; sd in decimal return)", xlab="estimate", xfmt=lambda v: f"{v:.4f}")
     p.o = p.o[:1] + [o for o in p.o[1:] if 'text-anchor="end"' not in o]      # no y labels: rows are categorical
     for k, (col, name, c_) in enumerate([("plain", "plain", C0), ("weighted", "weighted", C1)]):
         y = 1.5 - k
@@ -175,9 +175,9 @@ def b3():
     d3 = rd("b3_draws.csv").iloc[::20]; d5 = rd("b5_draws.csv").iloc[::20]
     al, bl = (0.04, 0.14), (0.82, 0.96)
     p = Panel(70, 40, 380, 230, al, bl, "B3 draws, component-wise (every 20th)", xlab="a", ylab="b", xt=[.04, .06, .08, .1, .12, .14], yt=[.82, .86, .9, .94])
-    for a, b in zip(d3.a, d3.b): p.o.append(f'<circle cx="{p.sx(a):.1f}" cy="{p.sy(b):.1f}" r="1.6" fill="{C1}" fill-opacity=".45"/>')
+    for a, b in zip(d3.a, d3.b): p.o.append(f'<circle cx="{p.sx(a):.1f}" cy="{p.sy(b):.1f}" r="2.2" fill="{C1}" fill-opacity=".45"><title>a {a:.4f}, b {b:.4f}</title></circle>')
     q = Panel(560, 40, 380, 230, al, bl, "B5 draws, adaptive block (every 20th)", xlab="a", ylab="b", xt=[.04, .06, .08, .1, .12, .14], yt=[.82, .86, .9, .94])
-    for a, b in zip(d5.a, d5.b): q.o.append(f'<circle cx="{q.sx(a):.1f}" cy="{q.sy(b):.1f}" r="1.6" fill="{C0}" fill-opacity=".45"/>')
+    for a, b in zip(d5.a, d5.b): q.o.append(f'<circle cx="{q.sx(a):.1f}" cy="{q.sy(b):.1f}" r="2.2" fill="{C0}" fill-opacity=".45"><title>a {a:.4f}, b {b:.4f}</title></circle>')
     r3 = np.corrcoef(d3.a, d3.b)[0, 1]; r5 = np.corrcoef(d5.a, d5.b)[0, 1]
     p.o.append(T(p.x + p.w - 4, p.y + 12, f"cor(a, b) = {r3:.2f}", 10.5, "var(--fg)", "end"))
     q.o.append(T(q.x + q.w - 4, q.y + 12, f"cor(a, b) = {r5:.2f}", 10.5, "var(--fg)", "end"))
@@ -252,10 +252,12 @@ def c2():
         y = k - i - .5; Y = p.sy(y)
         p.o.append(T(p.x - 10, Y + 4, f"{r.venue}  n={r.n:,}", 10.5, "var(--fg)", "end", fam=M))
         p.o.append(f'<line x1="{p.sx(r.raw):.1f}" x2="{p.sx(r.post):.1f}" y1="{Y:.1f}" y2="{Y:.1f}" stroke="var(--muted)" stroke-width="1.5"/>')
+        if "lo" in v.columns:
+            p.o.append(f'<line x1="{p.sx(r.lo):.1f}" x2="{p.sx(r.hi):.1f}" y1="{Y:.1f}" y2="{Y:.1f}" stroke="{C0}" stroke-width="5" stroke-opacity=".25" stroke-linecap="round"><title>{r.venue} 90% band {r.lo:.3f}–{r.hi:.3f}</title></line>')
         p.dot(r.raw, y, C1, f"{r.venue} raw {r.y}/{r.n} = {r.raw:.3f}", 4)
         p.dot(r.post, y, C0, f"{r.venue} posterior {r.post:.3f}", 5)
     return svg(960, 40 + 26 * k + 70, "Lab C2 measured. Each venue's raw fill rate and its shrunk posterior estimate. Venues with thousands of orders barely move; venues with a handful, such as DARK2 at 5 orders, are pulled most of the way toward the pooled rate.",
-               [p.svg(), legend(190, 40 + 26 * k + 62, [("raw y/n", C1, ""), ("posterior mean", C0, "")])])
+               [p.svg(), legend(190, 40 + 26 * k + 62, [("raw y/n", C1, ""), ("posterior mean · 90% band", C0, "")])])
 
 # ───────────────────────── PyMC ─────────────────────────
 def pymc():
@@ -271,10 +273,79 @@ def pymc():
     p.o.append(T(p.x + p.w, p.y + 10, f"mean gap {r.meanGapMCSE:+.2f} MCSE · KS p {r.ksP:.2f}", 10.5, "var(--fg)", "end"))
     q = Panel(560, 40, 380, 190, (1, 40), (0, 1), "Autocorrelation of μ", xt=[1, 10, 20, 30, 40], yt=[0, .25, .5, .75, 1], xlab="lag")
     q.line(a.lag[:40], a.q_mu[:40], C0, 2, tip="q"); q.line(a.lag[:40], a.pymc_mu[:40], C1, 2, dash="5 3", tip="PyMC")
-    return svg(960, 290, "The PyKX check, measured. Left: the posterior of mu from the q sampler and from PyMC's Metropolis, overlaid; the two histograms are indistinguishable. Right: their autocorrelations of mu lie on top of each other, so the two samplers mix the same way.",
+    return svg(960, 290, "The PyKX check, measured. Left: the posterior of mu from the q sampler and from PyMC's Metropolis, overlaid; the two histograms overlap closely. Right: their autocorrelations of mu are close at every lag, consistent with the two samplers mixing alike.",
                [p.svg(), q.svg(), legend(70, 282, [("q, .mc.mwg", C0, ""), ("PyMC Metropolis", C1, "5 3")])])
 
-ALL = dict(A1=a1, A2=a2, A3=a3, B1=b1, B2=b2, B3=b3, B4=b4, B5=b5, C1=c1, C2=c2, PYMC=pymc)
+
+# ───────────────────────── D1 ─────────────────────────
+def d1():
+    t = rd("d1_algos.csv"); k = len(t)
+    lo = min(t.raw.min(), t.q05.min()) - 1; hi = max(t.raw.max(), t.q95.max()) + 1
+    p = Panel(170, 40, 600, 46 * k, (math.floor(lo), math.ceil(hi)), (0, k), "Arrival slippage by algo, bps (+ = favourable)", xlab="slippage, bps", yt=[], xt=list(range(math.floor(lo), math.ceil(hi) + 1, 3)))
+    p.vline(0)
+    for i, r in t.iterrows():
+        y = k - i - .5; Y = p.sy(y)
+        p.o.append(T(p.x - 10, Y + 4, f"{r.algo}  n={r.n}", 10.5, "var(--fg)", "end", fam=M))
+        p.o.append(f'<line x1="{p.sx(r.q05):.1f}" x2="{p.sx(r.q95):.1f}" y1="{Y:.1f}" y2="{Y:.1f}" stroke="{C0}" stroke-width="6" stroke-opacity=".28" stroke-linecap="round"><title>{r.algo}: 90% band {r.q05:.2f} to {r.q95:.2f}</title></line>')
+        p.dot(r.raw, y, C1, f"{r.algo}: raw mean {r.raw:.2f} bps over {r.n} parents", 4)
+        p.dot(r.post, y, C0, f"{r.algo}: posterior mean {r.post:.2f} bps", 5)
+        p.o.append(T(p.x + p.w + 12, Y + 4, f"P(cheapest) {r.pBest:.0%}", 10.5, "var(--fg)", fam=M))
+    return svg(960, 40 + 46 * k + 70, "Lab D1 measured. For each algo, the raw average arrival slippage and the posterior mean with a 90 percent band. The algos with few parents, POV and IS, are pulled most toward the pooled mean, and their bands are widest. Each row also shows the probability that algo is the cheapest.",
+               [p.svg(), legend(170, 40 + 46 * k + 62, [("raw average", C1, ""), ("posterior mean · 90% band", C0, "")])])
+
+# ───────────────────────── D2 ─────────────────────────
+def d2():
+    t = rd("d2_shrunk.csv"); H = sorted(t.horizonSec.unique())
+    order = t[t.horizonSec == H[0]].sort_values("n", ascending=False).sym.tolist(); k = len(order)
+    parts = []
+    for j, h in enumerate(H):
+        d = t[t.horizonSec == h].set_index("sym").loc[order]
+        lo = math.floor(min(d.ybar.min(), d.lo.min())); hi = math.ceil(max(d.ybar.max(), d.hi.max()))
+        p = Panel(110 + j * 290, 40, 240, 22 * k, (lo, hi), (0, k), f"{h}s markout, bps", xlab="bps (+ = our way)", yt=[],
+                  xt=list(np.linspace(lo, hi, 4).round(0)))
+        p.vline(0)
+        for i, (sym, r) in enumerate(d.iterrows()):
+            y = k - i - .5; Y = p.sy(y)
+            if j == 0: p.o.append(T(p.x - 8, Y + 4, f"{sym} {int(r.n):,}", 10, "var(--fg)", "end", fam=M))
+            p.o.append(f'<line x1="{p.sx(r.lo):.1f}" x2="{p.sx(r.hi):.1f}" y1="{Y:.1f}" y2="{Y:.1f}" stroke="{C0}" stroke-width="5" stroke-opacity=".28" stroke-linecap="round"><title>{sym} {h}s: 90% band {r.lo:.2f} to {r.hi:.2f}</title></line>')
+            p.dot(r.ybar, y, C1, f"{sym} {h}s: raw {r.ybar:.2f} ± {r.se:.2f} over {r.n} fills", 3.2)
+            p.dot(r.post, y, C0, f"{sym} {h}s: posterior {r.post:.2f}", 4)
+        parts.append(p.svg())
+    parts.append(legend(110, 40 + 22 * k + 62, [("raw average", C1, ""), ("posterior mean · 90% band", C0, "")]))
+    return svg(960, 40 + 22 * k + 72, "Lab D2 measured. Average markout per symbol at 1, 10 and 60 seconds, raw against the posterior mean with its 90 percent band. Busy symbols keep their own markout; symbols with a few dozen fills or fewer are pulled toward the pooled mean, and the pull grows with the horizon, where the noise is largest.", parts)
+
+# ───────────────────────── D3 ─────────────────────────
+def d3():
+    pt = rd("d3_points.csv"); ln = rd("d3_lines.csv").set_index("method"); dr = rd("d3_draws.csv")
+    xmax = math.ceil(pt.x.quantile(.995) / 10) * 10
+    p = Panel(70, 40, 560, 260, (0, xmax), (-40, 380), "Realised cost against the impact term σ·√(Q/ADV)", xlab="x = 1e4·σ·√(Q/ADV), bps",
+              ylab="cost, bps", yt=[-40, 0, 100, 200, 300])
+    for x, y in zip(pt.x, pt.costBps):
+        if x <= xmax:
+            p.o.append(f'<circle cx="{p.sx(x):.1f}" cy="{p.sy(y):.1f}" r="2.4" fill="var(--muted)" fill-opacity="{.85 if y > 150 else .35}"><title>x {x:.1f}, cost {y:.1f}</title></circle>')
+    xs = np.linspace(0, xmax, 50)
+    band = np.quantile(dr.a.values[:, None] + dr.C.values[:, None] * xs[None, :], [.05, .95], axis=0)
+    poly = " ".join(f"{p.sx(a):.1f},{p.sy(b):.1f}" for a, b in zip(xs, band[1])) + " " + " ".join(f"{p.sx(a):.1f},{p.sy(b):.1f}" for a, b in zip(xs[::-1], band[0][::-1]))
+    p.o.append(f'<polygon points="{poly}" fill="{C0}" fill-opacity=".2"/>')
+    for m, col, dash, nm in [("ols", C1, "", "least squares"), ("winsorised", REF, "5 3", "winsorised"), ("posterior", C0, "", "Student-t posterior")]:
+        a, c = ln.loc[m, "a"], ln.loc[m, "C"]
+        p.line([0, xmax], [a, a + c * xmax], col, 2.2, dash, tip=f"{nm}: a {a:.2f}, C {c:.3f}")
+        p.o.append(T(p.sx(xmax) - 4, p.sy(a + c * xmax) + {"ols": -8, "winsorised": 16, "posterior": 16}[m], f"{nm} C={c:.2f}", 10.5, "var(--fg)", "end", extra='stroke="var(--sheet)" stroke-width="3" paint-order="stroke"'))
+    x0 = 1e4 * 0.01 * math.sqrt(200000 / 4e6)
+    cst = dr.a + dr.C * x0
+    q = Panel(720, 40, 220, 260, (16, 30), (0, 1), "Expected cost at x₀ = 22.4", xt=[16, 20, 24, 28], xlab="bps", yt=[])
+    h, e = np.histogram(cst, bins=np.linspace(16, 30, 57)); h = h / h.max()
+    q.bars(e[:-1], e[1:], h * .9, C0, [f"{a:.1f}–{b:.1f} bps" for a, b in zip(e[:-1], e[1:])])
+    for m, col, dash in [("ols", C1, ""), ("winsorised", REF, "5 3")]:
+        v = ln.loc[m, "a"] + ln.loc[m, "C"] * x0
+        if 16 <= v <= 30: q.vline(v, col, dash=dash, lab={"ols": "least squares", "winsorised": "winsorised"}[m], top={"ols": 14, "winsorised": 28}[m])
+    q.vline(x0, "var(--fg)", lab="C = 1", dash="2 2")
+    qq = np.quantile(cst, [.05, .5, .95])
+    q.o.append(T(q.x, q.y + q.h + 46, f"90% band {qq[0]:.1f}–{qq[2]:.1f} bps", 10.5, "var(--fg)"))
+    return svg(960, 360, f"Lab D3 measured. Realised cost against the square-root impact term for 800 orders, with 2 percent busted prints near 300 bps on the largest orders. Least squares is pulled up to C {ln.loc['ols','C']:.2f} and winsorising barely helps; the Student-t posterior gives C {ln.loc['posterior','C']:.2f} near the true 0.8. Right: the posterior of the expected cost of Anatomy's worked example, {qq[0]:.1f} to {qq[2]:.1f} bps.",
+               [p.svg(), q.svg(), legend(70, 352, [("least squares", C1, ""), ("winsorised", REF, "5 3"), ("Student-t posterior · 90% band", C0, "")])])
+
+ALL = dict(A1=a1, A2=a2, A3=a3, B1=b1, B2=b2, B3=b3, B4=b4, B5=b5, C1=c1, C2=c2, D1=d1, D2=d2, D3=d3, PYMC=pymc)
 if __name__ == "__main__":
     os.makedirs("measured", exist_ok=True)
     for k, f in ALL.items():

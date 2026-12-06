@@ -109,12 +109,13 @@ bstep:{[lp;L;s;z;u] p:s[`th]+L mmu z; lpp:lp p;
 brw:{[lp;th0;L;n] k:count th0; bstep[lp;L]\[`th`lp`acc!(th0;lp th0;0);(n;k)#nrm n*k;1-n?1f]}
 
 / Adaptive Metropolis (Haario, Saksman & Tamminen, 2001): the proposal learns the posterior's covariance.
-/ nb batches of B steps; after each, Σ = (2.38²/k)·cov(every draw so far) + ε I, and L = chol Σ.
+/ nb batches of B steps; after each, Σ = (2.38²/k)·cov(the later half of the draws so far) + ε I, and L = chol Σ.
+/ Dropping the earlier half forgets the walk in from the start, which would otherwise inflate Σ.
 / Then adaptation stops and the n kept draws come from one fixed kernel, so the ordinary MH guarantees hold.
 am:{[lp;th0;sc0;B;nb;n]
   k:count th0; I:eye k;
   ad:{[lp;B;k;I;s] c:brw[lp;s`th;s`L;B]; h:s[`hist],c`th;
-     `th`L`hist`accs!(last c`th;chol (I*1e-10)+((2.38*2.38)%k)*covm h;h;s[`accs],(last c`acc)%B)}[lp;B;k;I];
+     `th`L`hist`accs!(last c`th;chol (I*1e-10)+((2.38*2.38)%k)*covm (count[h] div 2)_h;h;s[`accs],(last c`acc)%B)}[lp;B;k;I];
   s:ad/[nb;`th`L`hist`accs!(th0;sc0*I;();`float$())];
   c:brw[lp;s`th;s`L;n];
   `L`accs`acc`draws!(s`L;s`accs;(last c`acc)%n;c`th)}

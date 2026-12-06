@@ -1,16 +1,15 @@
 / mcmc-metropolis-hastings : write every lab's output to mcmcData.txt
 / usage, in a q session started in the repo root:   \l dump.q      then   mcmcDump[]
-/ It loads mcmc.q and models.q itself if either is not loaded yet, and writes into the
+/ It reloads mcmc.q and models.q every time (so edits are always picked up), and writes into the
 / directory q was started in, wherever the repo lives.
 / Each query is trapped, so one failure prints its error and the rest still run.
-/ Every lab from A1 to C2 (B4 and B5 included) runs on the same seed, so two runs write the same file.
+/ Every lab from A1 to D3 runs on the same seed, so two runs write the same file.
 / It takes a few minutes, most of it Lab B3 (GARCH: a scan inside every proposal).
 / Names made here start with dmp, so nothing of the labs' own is overwritten.
 / chainDump[] then writes the chains and diagnostics behind the charts to bench/*.csv;
 / python mh_check.py adds the PyMC comparison to both: a section of mcmcData.txt and bench/pymc_*.csv.
 
-if[not `mc in key `; system"l mcmc.q"];
-if[not all `post`sim`roll`venue in key `; system"l models.q"];
+system"l mcmc.q"; system"l models.q";          / always reload: a session that loaded older copies would run stale code
 
 DMPDIR:raze system"cd";                          / write beside the files: start q in the repo root
 if[not `mcmc.q in key hsym `$DMPDIR; -1"dump: ",DMPDIR," has no mcmc.q: start q in the repo root"];
@@ -111,7 +110,29 @@ mcmcQueries:(
   "\\t dmpF4:.mc.fit[.venue.lp[dmpV2`y;dmpV2`n];(0f;log 10f);0.3 0.5;20000;5000]";
   "`sc`acc#dmpF4";
   "`a`b!avg .venue.ab each 5000_dmpF4`draws";
-  ".venue.shrink[dmpV2;5000_dmpF4`draws]");
+  ".venue.shrink[dmpV2;5000_dmpF4`draws]";
+  / ── Lab D1: arrival slippage by algo, Student-t and pooled
+  "dmpSl:.sim.slip[]; dmpSlA:`VWAP`TWAP`POV`IS; dmpSlG:dmpSlA?dmpSl`algo";
+  "dmpSlLp:.post.slipH[dmpSlG;dmpSl`slipBps;count dmpSlA]";
+  "\\t dmpF5:.mc.fit[dmpSlLp;(avg dmpSl`slipBps;log 2f;log dev dmpSl`slipBps;log 3f),4#avg dmpSl`slipBps;0.5 0.3 0.05 0.2 1 1 1 1f;20000;5000]";
+  "`sc`acc#dmpF5";
+  "dmpD5:5000_dmpF5`draws; .mc.summ[`mu0`tau`sigma`nu;{(x 0;exp x 1;exp x 2;2+exp x 3)} each dmpD5]";
+  ".slip.byAlgo[dmpSl;dmpSlA;dmpD5]";
+  "(enlist`pISbeatsVWAP)!enlist avg dmpD5[;7]>dmpD5[;4]";
+  "dmpAcf5:.mc.acf[;100] each flip dmpD5; `ess`lag1`lag20!/:flip ((.mc.ess each flip dmpD5);dmpAcf5[;0];dmpAcf5[;19])";
+  / ── Lab D2: markouts by symbol, shrunk, per horizon
+  "dmpMk:.sim.marks[]; dmpAg:.mark.agg dmpMk; count dmpMk";
+  "dmpH:0D00:00:01 0D00:00:10 0D00:01:00";
+  "\\t dmpF6:{[h] a:select from dmpAg where horizon=h; `a`f!(a;.mc.fit[.post.nn[a`ybar;a`se];(avg a`ybar;0f);0.5 0.3;20000;5000])} each dmpH";
+  "raze {[h;r] update horizon:h from .mc.summ[`mu`tau;{(x 0;exp x 1)} each 5000_r[`f]`draws]}'[dmpH;dmpF6]";
+  "dmpSh:raze {.mark.shrink[x`a;5000_x[`f]`draws]} each dmpF6; select sym,n,ybar,se,post,lo,hi from dmpSh where horizon=0D00:01:00";
+  / ── Lab D3: pre-trade cost with outliers
+  "dmpPt:.sim.pretrade[800]";
+  "dmpOls:.ptc.ols[dmpPt`x;dmpPt`costBps]; dmpWin:.ptc.ols[dmpPt`x;.ptc.winsor[dmpPt`costBps;.01;.99]]; `ols`winsorised!(dmpOls;dmpWin)";
+  "\\t dmpA2:.mc.am[.post.ptc[dmpPt`x;dmpPt`costBps];(dmpOls 0;log 0.1|dmpOls 1;log dev dmpPt`costBps;log 3f);0.2 0.02 0.02 0.1;500;20;15000]";
+  "`accFinal`accByBatch!(dmpA2`acc;dmpA2`accs)";
+  "dmpD7:{(x 0;exp x 1;exp x 2;2+exp x 3)} each dmpA2`draws; .mc.summ[`a`C`s`nu;dmpD7]";
+  "dmpX0:.ptc.x[0.01;200000f;4e6]; `x0`costQ05`costQ50`costQ95!dmpX0,.mc.qt[.05 .5 .95] dmpD7[;0]+dmpD7[;1]*dmpX0");
 
 mcmcDump:{[]
   file:hsym `$DMPDIR,"/mcmcData.txt";
@@ -155,6 +176,12 @@ chainDump:{[]
   w["b5_var99"; ([] var99:dmpVA)];
   w["c1_chain"; ([] i:til count dmpG`cs; c:dmpG`cs; sigma_u:sqrt dmpG`s2s)];
   w["c1_signs"; ([] t:til count dmpPb; pBuy:dmpPb; truth:dmpS`q; tick:dmpTick; price:dmpS`p)];
-  w["c2_venues"; .venue.shrink[dmpV2;5000_dmpF4`draws]] };
+  w["c2_venues"; .venue.shrink[dmpV2;5000_dmpF4`draws]];
+  w["d1_algos"; .slip.byAlgo[dmpSl;dmpSlA;dmpD5]];
+  w["d1_draws"; ([] mu0:dmpD5[;0]; tau:exp dmpD5[;1]; sigma:exp dmpD5[;2]; nu:2+exp dmpD5[;3]; VWAP:dmpD5[;4]; TWAP:dmpD5[;5]; POV:dmpD5[;6]; IS:dmpD5[;7])];
+  w["d2_shrunk"; select horizonSec:`long$horizon%0D00:00:01, sym, n, ybar, se, post, lo, hi from dmpSh];
+  w["d3_points"; select x, costBps from dmpPt];
+  w["d3_lines"; ([] method:`ols`winsorised`posterior; a:(dmpOls 0;dmpWin 0;med dmpD7[;0]); C:(dmpOls 1;dmpWin 1;med dmpD7[;1]))];
+  w["d3_draws"; ([] a:dmpD7[;0]; C:dmpD7[;1]; s:dmpD7[;2]; nu:dmpD7[;3])] };
 
 -1"dump → mcmcDump[]  writes ",DMPDIR,"/mcmcData.txt; then chainDump[] writes bench/*.csv";

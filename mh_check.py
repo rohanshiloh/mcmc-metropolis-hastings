@@ -132,10 +132,10 @@ log('\n2 · distributional, q vs PyMC Metropolis')
 log('   q\n' + sq[cols].to_string())
 log('   PyMC\n' + sp[cols].to_string())
 
-# Equivalence within explicit tolerances: mean and sd each within TOL Monte Carlo
-# standard errors (ArviZ's mcse_mean and mcse_sd). KS is reported on draws thinned to
-# the effective sample size; a high p means no detectable difference, not equality,
-# and it fails the run only if p < 0.001.
+# Monte Carlo consistency: mean and sd each within TOL Monte Carlo standard errors
+# (ArviZ's mcse_mean and mcse_sd) decide pass or fail. KS is reported on draws thinned
+# to the effective sample size, as a description only: thinned draws are still not
+# independent, and a high p means no detectable difference, not equality.
 TOL = 4.0
 ok, rows = True, []
 n_total = q_draws.shape[0] * q_draws.shape[1]
