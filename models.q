@@ -132,7 +132,7 @@ if[not `mc in key `; system"l mcmc.q"];                                      / m
 .sim.pretrade:{[N]
   sig:0.01+0.02*N?1f; adv:1e6*exp 1.5*.mc.nrm N; q:adv*exp -4.5+.mc.nrm N;   / participation near 1%
   x:.ptc.x[sig;q;adv]; cost:2+(0.8*x)+8*.sim.tn[N;3];
-  big:where x>.mc.qt[.8] x; bad:neg[floor 0.02*N]?big; cost[bad]+:300f;   / 2% busted prints, all on the biggest orders
+  big:where x>.mc.qt[.8] x; bad:neg[floor 0.02*N]?big; cost[bad]+:300f;   / 2% busted prints, on orders in the top quintile of impact
   ([] parentOrderID:til N; sigma:sig; Q:q; ADV:adv; x:x; costBps:cost)}
 .post.ptc:{[x;y;th] a:th 0; C:exp th 1; s:exp th 2; v:2+exp th 3; z:(y-a+C*x)%s;
   ll:((count y)*(.mc.lgam[.5*v+1]-.mc.lgam .5*v)-(.5*log v*.mc.pi)+log s)-(.5*v+1)*sum log 1+(z*z)%v;

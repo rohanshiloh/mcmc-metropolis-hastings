@@ -256,8 +256,8 @@ def c2():
             p.o.append(f'<line x1="{p.sx(r.lo):.1f}" x2="{p.sx(r.hi):.1f}" y1="{Y:.1f}" y2="{Y:.1f}" stroke="{C0}" stroke-width="5" stroke-opacity=".25" stroke-linecap="round"><title>{r.venue} 90% band {r.lo:.3f}–{r.hi:.3f}</title></line>')
         p.dot(r.raw, y, C1, f"{r.venue} raw {r.y}/{r.n} = {r.raw:.3f}", 4)
         p.dot(r.post, y, C0, f"{r.venue} posterior {r.post:.3f}", 5)
-    return svg(960, 40 + 26 * k + 70, "Lab C2 measured. Each venue's raw fill rate and its shrunk posterior estimate. Venues with thousands of orders barely move; venues with a handful, such as DARK2 at 5 orders, are pulled most of the way toward the pooled rate.",
-               [p.svg(), legend(190, 40 + 26 * k + 62, [("raw y/n", C1, ""), ("posterior mean · 90% band", C0, "")])])
+    return svg(960, 40 + 26 * k + 70, "Lab C2 measured. Each venue's raw fill rate and its shrunk posterior estimate. Venues with thousands of orders barely move; venues with a handful, such as DARK2 at 5 orders, are pulled most of the way toward the pooled rate. Bands are approximate: a normal approximation to each venue's Beta posterior.",
+               [p.svg(), legend(190, 40 + 26 * k + 62, [("raw y/n", C1, ""), ("posterior mean · approx. 90% band", C0, "")])])
 
 # ───────────────────────── PyMC ─────────────────────────
 def pymc():
@@ -312,13 +312,14 @@ def d2():
             p.dot(r.post, y, C0, f"{sym} {h}s: posterior {r.post:.2f}", 4)
         parts.append(p.svg())
     parts.append(legend(110, 40 + 22 * k + 62, [("raw average", C1, ""), ("posterior mean · 90% band", C0, "")]))
-    return svg(960, 40 + 22 * k + 72, "Lab D2 measured. Average markout per symbol at 1, 10 and 60 seconds, raw against the posterior mean with its 90 percent band. Busy symbols keep their own markout; symbols with a few dozen fills or fewer are pulled toward the pooled mean, and the pull grows with the horizon, where the noise is largest.", parts)
+    parts.append(T(950, 40 + 22 * k + 62, "each panel on its own x scale", 10, "var(--muted)", "end"))
+    return svg(960, 40 + 22 * k + 72, "Lab D2 measured, each horizon on its own scale. Average markout per symbol at 1, 10 and 60 seconds, raw against the posterior mean with its 90 percent band. Busy symbols keep their own markout; symbols with a few dozen fills or fewer are pulled toward the pooled mean, and the pull grows with the horizon, where the noise is largest.", parts)
 
 # ───────────────────────── D3 ─────────────────────────
 def d3():
     pt = rd("d3_points.csv"); ln = rd("d3_lines.csv").set_index("method"); dr = rd("d3_draws.csv")
     xmax = math.ceil(pt.x.quantile(.995) / 10) * 10
-    p = Panel(70, 40, 560, 260, (0, xmax), (-40, 380), "Realised cost against the impact term σ·√(Q/ADV)", xlab="x = 1e4·σ·√(Q/ADV), bps",
+    p = Panel(70, 40, 560, 260, (0, xmax), (-40, 380), "Realised cost against the impact term σ·√(Q/ADV)", xlab="x = 1e4·σ·√(Q/ADV), bps", xt=list(range(0, xmax + 1, 20)),
               ylab="cost, bps", yt=[-40, 0, 100, 200, 300])
     for x, y in zip(pt.x, pt.costBps):
         if x <= xmax:
@@ -339,10 +340,11 @@ def d3():
     for m, col, dash in [("ols", C1, ""), ("winsorised", REF, "5 3")]:
         v = ln.loc[m, "a"] + ln.loc[m, "C"] * x0
         if 16 <= v <= 30: q.vline(v, col, dash=dash, lab={"ols": "least squares", "winsorised": "winsorised"}[m], top={"ols": 14, "winsorised": 28}[m])
-    q.vline(x0, "var(--fg)", lab="C = 1", dash="2 2")
+    q.vline(x0, "var(--fg)", lab="baseline", dash="2 2", top=-2)
     qq = np.quantile(cst, [.05, .5, .95])
     q.o.append(T(q.x, q.y + q.h + 46, f"90% band {qq[0]:.1f}–{qq[2]:.1f} bps", 10.5, "var(--fg)"))
-    return svg(960, 360, f"Lab D3 measured. Realised cost against the square-root impact term for 800 orders, with 2 percent busted prints near 300 bps on the largest orders. Least squares is pulled up to C {ln.loc['ols','C']:.2f} and winsorising barely helps; the Student-t posterior gives C {ln.loc['posterior','C']:.2f} near the true 0.8. Right: the posterior of the expected cost of Anatomy's worked example, {qq[0]:.1f} to {qq[2]:.1f} bps.",
+    q.o.append(T(q.x, q.y + q.h + 60, "baseline: Anatomy's a = 0, C = 1", 10, "var(--muted)"))
+    return svg(960, 372, f"Lab D3 measured. Realised cost against the square-root impact term for 800 orders, with 2 percent busted prints near 300 bps on high-impact orders. Least squares is pulled up to C {ln.loc['ols','C']:.2f} and winsorising barely helps; the Student-t posterior gives C {ln.loc['posterior','C']:.2f} near the true 0.8. Right: the posterior of the expected cost of Anatomy's worked example, {qq[0]:.1f} to {qq[2]:.1f} bps.",
                [p.svg(), q.svg(), legend(70, 352, [("least squares", C1, ""), ("winsorised", REF, "5 3"), ("Student-t posterior · 90% band", C0, "")])])
 
 ALL = dict(A1=a1, A2=a2, A3=a3, B1=b1, B2=b2, B3=b3, B4=b4, B5=b5, C1=c1, C2=c2, D1=d1, D2=d2, D3=d3, PYMC=pymc)
