@@ -54,4 +54,5 @@ python3 charts.py     / optional: redraw the charts into measured/
 ## Companions
 
 - [The Order & Trade Lifecycle](https://rohanshiloh.github.io/order-trade-lifecycle/)
+- [Chapter Three: Gradients](https://rohanshiloh.github.io/mcmc-gradients/)
 - [Anatomy of a Fill](https://rohanshiloh.github.io/exec-tca-stack/): the TCA measures whose uncertainty Labs C1–C2 and D1–D3 put an interval around
