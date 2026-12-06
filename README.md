@@ -7,8 +7,6 @@ applies them to equity returns, trade prices and venue fills.
 
 **Read it:** <https://rohanshiloh.github.io/mcmc-metropolis-hastings/>
 
-Editor: Rohan Shiloh Shah
-
 ## Files
 
 | File | What it is |
